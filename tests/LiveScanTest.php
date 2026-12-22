@@ -34,6 +34,7 @@ it('scans every sample with the default model', function (string $loader, string
     ['pdf', 'laravel-certification-invoice.pdf', ['0276', '2021-08-15', 0.0, 199.0, 'EUR', 199.0, '/Human Music|Laravel/']],
     ['html', 'paddle-fake-subscription.html', [null, '2023-09-21', 249.25, 1246.25, 'NOK', 997.0, '/Company Inc|Paddle/']],
     ['textract', 'grocery-receipt-norwegian-spar.jpg', ['66907', '2022-10-30', 109.73, 852.0, 'NOK', 852.0, '/SPAR/i']],
+    ['text', 'multi-line-address.txt', ['20391', '2024-02-11', 353.57, 3300.0, 'NOK', 3300.0, '/Hotel Fjordgarden/']],
     ['word', 'word-document.doc', [null, null, 0.0, 0.0, null, 0.0, null]],
 ]);
 
