@@ -26,6 +26,15 @@ Install the package via composer:
 composer require helgesverre/receipt-scanner
 ```
 
+Supports Laravel 10, 11, 12 and 13.
+
+New Laravel 13 applications lock Guzzle 8, but `openai-php/laravel` requires Guzzle 7. If Composer reports a conflict, let
+it change the locked version:
+
+```bash
+composer require helgesverre/receipt-scanner -W
+```
+
 Publish the config file:
 
 ```bash
