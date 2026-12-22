@@ -25,32 +25,32 @@ class Receipt
 
     public static function fromJson(array $json): self
     {
-        $asString = fn ($value): ?string => is_array($value) ? implode(', ', $value) : $value;
+        $merchant = JsonRepair::merchant(Arr::get($json, 'merchant'));
 
         return new self(
-            orderRef: $asString(Arr::get($json, 'orderRef')),
-            date: rescue(fn () => Carbon::parse(Arr::get($json, 'date')), report: false),
-            taxAmount: NumberParser::parse(Arr::get($json, 'taxAmount', 0)) ?? 0,
-            totalAmount: NumberParser::parse(Arr::get($json, 'totalAmount', 0)) ?? 0,
-            currency: CurrencyAlpha3::tryFrom(Arr::get($json, 'currency', '')),
+            orderRef: JsonRepair::string(Arr::get($json, 'orderRef')),
+            date: rescue(fn () => ($date = JsonRepair::string(Arr::get($json, 'date'))) ? Carbon::parse($date) : null, report: false),
+            taxAmount: NumberParser::parse(JsonRepair::number(Arr::get($json, 'taxAmount', 0))) ?? 0,
+            totalAmount: NumberParser::parse(JsonRepair::number(Arr::get($json, 'totalAmount', 0))) ?? 0,
+            currency: CurrencyAlpha3::tryFrom(strtoupper(JsonRepair::string(Arr::get($json, 'currency')) ?? '')),
             merchant: new Merchant(
-                name: $asString(Arr::get($json, 'merchant.name')),
-                vatId: $asString(Arr::get($json, 'merchant.vatId')),
-                address: $asString(Arr::get($json, 'merchant.address')),
+                name: JsonRepair::string(Arr::get($merchant, 'name')),
+                vatId: JsonRepair::string(Arr::get($merchant, 'vatId')),
+                address: JsonRepair::string(Arr::get($merchant, 'address')),
 
-                city: $asString(Arr::get($json, 'merchant.city')),
-                zip: $asString(Arr::get($json, 'merchant.zip')),
-                country: $asString(Arr::get($json, 'merchant.country')),
-                website: $asString(Arr::get($json, 'merchant.website')),
-                email: $asString(Arr::get($json, 'merchant.email')),
-                phone: $asString(Arr::get($json, 'merchant.phone')),
+                city: JsonRepair::string(Arr::get($merchant, 'city')),
+                zip: JsonRepair::string(Arr::get($merchant, 'zip')),
+                country: JsonRepair::string(Arr::get($merchant, 'country')),
+                website: JsonRepair::string(Arr::get($merchant, 'website')),
+                email: JsonRepair::string(Arr::get($merchant, 'email')),
+                phone: JsonRepair::string(Arr::get($merchant, 'phone')),
             ),
-            lineItems: collect(Arr::get($json, 'lineItems', []))
+            lineItems: collect(JsonRepair::lineItems(Arr::get($json, 'lineItems')))
                 ->map(fn ($item) => new LineItem(
-                    text: Arr::get($item, 'text'),
-                    sku: Arr::get($item, 'sku'),
-                    qty: NumberParser::parse(Arr::get($item, 'qty')) ?? 1,
-                    price: NumberParser::parse(Arr::get($item, 'price')) ?? 0,
+                    text: JsonRepair::string(Arr::get($item, 'text')),
+                    sku: JsonRepair::string(Arr::get($item, 'sku')),
+                    qty: NumberParser::parse(JsonRepair::number(Arr::get($item, 'qty'))) ?? 1,
+                    price: NumberParser::parse(JsonRepair::number(Arr::get($item, 'price'))) ?? 0,
                 ))
                 ->toArray(),
         );
