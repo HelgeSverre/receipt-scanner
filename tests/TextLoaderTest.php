@@ -31,7 +31,7 @@ it('Can OCR images', function () {
         'SKINKE',
         'SPAR DALE',
     );
-});
+})->skip(fn () => ! env('TEXTRACT_KEY'), 'TEXTRACT_KEY is not set');
 
 it('Can OCR Pdfs', function () {
     $text = Text::textractUsingS3Upload(file_get_contents(__DIR__.'/samples/laravel-certification-invoice.pdf'));
@@ -40,7 +40,7 @@ it('Can OCR Pdfs', function () {
         'contact@laravelcert.com',
         'Helge Sverre Hessevik Liseth',
     );
-});
+})->skip(fn () => ! env('TEXTRACT_KEY'), 'TEXTRACT_KEY is not set');
 
 it('Can load a Word documents i found on the internet', function () {
     $text = Text::word(file_get_contents(__DIR__.'/samples/word-document.doc'));

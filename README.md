@@ -185,10 +185,10 @@ use HelgeSverre\ReceiptScanner\Facades\ReceiptScanner;
 use HelgeSverre\ReceiptScanner\ModelNames;
 
 // With the ModelNames class
-ReceiptScanner::scan($content, model: ModelNames::GPT4_1106_PREVIEW)
+ReceiptScanner::scan($content, model: ModelNames::GPT6_2_SOL)
 
 // With a string
-ReceiptScanner::scan($content, model: 'gpt-4-1106-preview')
+ReceiptScanner::scan($content, model: 'gpt-6.2-sol')
 ```
 
 ## All parameters and what they do
@@ -208,39 +208,35 @@ use a string to specify the model if you prefer.
 
 Different models have different speed/accuracy characteristics.
 
-If you require high accuracy, use a GPT-4 model, if you need speed, use a GPT-3 model, if you need even more speed, use
-the `gpt-3.5-turbo-instruct` model.
+The default model is `ModelNames::GPT6_LUNA`, the cheapest of the three below. OpenAI has shut down the GPT-3.5 and GPT-4
+models this package used earlier; their constants are deprecated.
 
-The default model is `ModelNames::TURBO_INSTRUCT`.
-
-| `ModelNames` Constant           | Value                    |
-|---------------------------------|--------------------------|
-| `ModelNames::TURBO`             | `gpt-3.5-turbo`          |
-| `ModelNames::TURBO_INSTRUCT`    | `gpt-3.5-turbo-instruct` |
-| `ModelNames::TURBO_1106`        | `gpt-3.5-turbo-1106`     |
-| `ModelNames::TURBO_16K`         | `gpt-3.5-turbo-16k`      |
-| `ModelNames::TURBO_0613`        | `gpt-3.5-turbo-0613`     |
-| `ModelNames::TURBO_16K_0613`    | `gpt-3.5-turbo-16k-0613` |
-| `ModelNames::TURBO_0301`        | `gpt-3.5-turbo-0301`     |
-| `ModelNames::GPT4`              | `gpt-4`                  |
-| `ModelNames::GPT4_32K`          | `gpt-4-32k`              |
-| `ModelNames::GPT4_32K_0613`     | `gpt-4-32k-0613`         |
-| `ModelNames::GPT4_1106_PREVIEW` | `gpt-4-1106-preview`     |
-| `ModelNames::GPT4_0314`         | `gpt-4-0314`             |
-| `ModelNames::GPT4_32K_0314`     | `gpt-4-32k-0314`         |
+| `ModelNames` Constant      | Value           |
+|----------------------------|-----------------|
+| `ModelNames::GPT6_LUNA`    | `gpt-6-luna`    |
+| `ModelNames::GPT6_1_TERRA` | `gpt-6.1-terra` |
+| `ModelNames::GPT6_2_SOL`   | `gpt-6.2-sol`   |
 
 **`$maxTokens` (int)**
 
-The maximum number of tokens that the model will processes.
+The maximum number of tokens the model may generate, including reasoning tokens.
 The default value is `2000`, adjusting this value may be necessary for very long text, but 2000 is "usually" fairly
 good.
 
-**`$temperature` (float)**
+**`$temperature` (float|null)**
 
 Controls the randomness/creativity of the model's output.
 
 A higher value (e.g., 0.8) makes the output more random, which is usually not what we want in this scenario, I usually
-go with 0.1 or 0.2, anything over 0.5 becomes useless. Defaults to `0.1`.
+go with 0.1 or 0.2, anything over 0.5 becomes useless.
+
+Defaults to `0.1`, or to the model's own default when reasoning is enabled, because OpenAI rejects a custom temperature
+for reasoning models.
+
+**`$reasoningEffort` (string)**
+
+How much the model reasons before answering, for example `none`, `low` or `medium`. Defaults to `none` for
+`gpt-6-luna` and `gpt-6.1-terra`, and to the model's own default for other models.
 
 **`$template` (string)**
 
@@ -262,23 +258,13 @@ use HelgeSverre\ReceiptScanner\Facades\ReceiptScanner;
 
 $parsedReceipt = ReceiptScanner::scan(
     text: $textInput,
-    model: ModelNames::TURBO_INSTRUCT,
+    model: ModelNames::GPT6_LUNA,
     maxTokens: 500,
     temperature: 0.2,
     template: 'minimal_invoice',
     asArray: true,
 );
 ```
-
-### List of supported models
-
-| Enum Value     | Model name             | Endpoint   |
-|----------------|------------------------|------------|
-| TURBO_INSTRUCT | gpt-3.5-turbo-instruct | Completion |
-| TURBO_16K      | gpt-3.5-turbo-16k      | Chat       |
-| TURBO          | gpt-3.5-turbo          | Chat       |
-| GPT4           | gpt-4                  | Chat       |
-| GPT4_32K       | gpt-4-32               | Chat       |
 
 ## OCR Configuration with AWS Textract
 
@@ -374,7 +360,7 @@ use HelgeSverre\ReceiptScanner\Facades\ReceiptScanner;
 
 $receipt = ReceiptScanner::scan(
     text: "Your invoice here",
-    model:  ModelNames::TURBO_INSTRUCT,
+    model:  ModelNames::GPT6_LUNA,
     template: 'minimal_invoice',
     asArray: true,
 );

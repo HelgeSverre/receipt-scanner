@@ -16,16 +16,14 @@ class ReceiptScanner
         array $data = [],
         string $model = ModelNames::DEFAULT,
         int $maxTokens = 2000,
-        float $temperature = 0.1,
+        ?float $temperature = null,
         string $template = 'receipt',
+        ?string $reasoningEffort = null,
     ): array {
         $response = $this->sendRequest(
             prompt: Prompt::load($template, $data),
-            params: [
-                'model' => $model,
-                'max_tokens' => $maxTokens,
-                'temperature' => $temperature,
-            ],
+            params: $this->buildParams($model, $maxTokens, $temperature, $reasoningEffort),
+            isCompletion: ModelNames::isCompletionModel($model),
         );
 
         return $this->parseResponse($response);
@@ -38,25 +36,40 @@ class ReceiptScanner
         TextContent|string $text,
         string $model = ModelNames::DEFAULT,
         int $maxTokens = 2000,
-        float $temperature = 0.1,
+        ?float $temperature = null,
         string $template = 'receipt',
         bool $asArray = false,
+        ?string $reasoningEffort = null,
     ): Receipt|array {
         $response = $this->sendRequest(
             prompt: Prompt::load($template, ['context' => $text]),
             params: [
-                'model' => $model,
-                'max_tokens' => $maxTokens,
-                'temperature' => $temperature,
+                ...$this->buildParams($model, $maxTokens, $temperature, $reasoningEffort),
                 'response_format' => ['type' => 'json_object'],
             ],
-
-            isCompletion: ModelNames::isCompletionModel($model)
+            isCompletion: ModelNames::isCompletionModel($model),
         );
 
         $data = $this->parseResponse($response);
 
         return $asArray ? $data : Receipt::fromJson($data);
+    }
+
+    protected function buildParams(string $model, int $maxTokens, ?float $temperature, ?string $reasoningEffort): array
+    {
+        if (ModelNames::isCompletionModel($model)) {
+            return ['model' => $model, 'max_tokens' => $maxTokens, 'temperature' => $temperature ?? 0.1];
+        }
+
+        $reasoningEffort ??= ModelNames::defaultReasoningEffort($model);
+        $temperature ??= ModelNames::defaultTemperature($model, $reasoningEffort);
+
+        return array_filter([
+            'model' => $model,
+            'max_completion_tokens' => $maxTokens,
+            'temperature' => $temperature,
+            'reasoning_effort' => $reasoningEffort,
+        ], fn ($value) => $value !== null);
     }
 
     protected function sendRequest(string $prompt, array $params, bool $isCompletion = false): ChatResponse|CompletionResponse
