@@ -207,3 +207,28 @@ it('throws when the model returns no usable answer', function (?string $content)
 
     ReceiptScanner::scan('receipt');
 })->with([null, '', '{"orderRef": "1", "lineIt'])->throws(InvalidJsonReturnedError::class);
+
+it('uses the schema from the config', function (string $template) {
+    View::prependNamespace('receipt-scanner', __DIR__.'/prompts');
+    config()->set('receipt-scanner.schemas', [$template => ['type' => 'object', 'description' => 'config']]);
+    fakeResponse('{"vendor_name": "Walmart"}');
+
+    ReceiptScanner::scan('receipt', template: $template, asArray: true);
+
+    assertResponseFormat([
+        'type' => 'json_schema',
+        'json_schema' => ['name' => 'receipt', 'strict' => true, 'schema' => ['type' => 'object', 'description' => 'config']],
+    ]);
+})->with(['minimal', 'receipt']);
+
+it('prefers the schema argument over the config', function () {
+    config()->set('receipt-scanner.schemas', ['receipt' => ['description' => 'config']]);
+    fakeResponse('{"vendor_name": "Walmart"}');
+
+    ReceiptScanner::scan('receipt', asArray: true, schema: ['description' => 'argument']);
+
+    assertResponseFormat([
+        'type' => 'json_schema',
+        'json_schema' => ['name' => 'receipt', 'strict' => true, 'schema' => ['description' => 'argument']],
+    ]);
+});

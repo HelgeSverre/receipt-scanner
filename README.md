@@ -260,7 +260,7 @@ DTO to have more/less fields or want to convert the response into your own DTO, 
 **`$schema` (array|null)**
 
 A strict JSON schema the response must follow. The `receipt` template uses a built-in schema that matches the `Receipt`
-DTO. Other templates use plain JSON mode unless you pass a schema.
+DTO. For other templates, see [Extracting your own fields](#extracting-your-own-fields).
 
 ### Example Usage:
 
@@ -335,73 +335,63 @@ Textract is not available in all regions:
 
 See: https://aws.amazon.com/textract/faqs/
 
-## Publishing Prompts
+## Extracting your own fields
 
-You may publish the prompt file that is used under the hood by running this command:
+To extract other fields than the ones in the `Receipt` DTO, add a template and a schema for it.
+
+**1. Create the prompt** in `resources/views/vendor/receipt-scanner/minimal_invoice.blade.php`. The `{{ $context }}`
+variable is replaced by the text you pass to `scan()`:
+
+```blade
+Extract the data from this invoice. Use null for anything the text does not state.
+
+{{ $context }}
+```
+
+**2. Add the schema** to `config/receipt-scanner.php`, under the name of the template. Every property must be listed in
+`required`, and `additionalProperties` must be `false`:
+
+```php
+'schemas' => [
+    'minimal_invoice' => [
+        'type' => 'object',
+        'properties' => [
+            'date' => ['type' => ['string', 'null'], 'description' => 'Invoice date as YYYY-MM-DD'],
+            'total_amount' => ['type' => ['number', 'null']],
+            'vendor_name' => ['type' => ['string', 'null'], 'description' => 'Company name'],
+        ],
+        'required' => ['date', 'total_amount', 'vendor_name'],
+        'additionalProperties' => false,
+    ],
+],
+```
+
+**3. Scan with the template.** Use `asArray: true`, since the result does not match the `Receipt` DTO:
+
+```php
+use HelgeSverre\ReceiptScanner\Facades\ReceiptScanner;
+
+$invoice = ReceiptScanner::scan(
+    text: "Your invoice here",
+    template: 'minimal_invoice',
+    asArray: true,
+);
+```
+
+You can also pass the schema directly with the `schema` argument, which takes priority over the config. A template without
+a schema uses plain JSON mode. Its prompt must then list the fields and contain the word "JSON", or OpenAI rejects the
+request.
+
+### Changing the built-in receipt template
+
+Publish the prompt to change its instructions:
 
 ```bash
 php artisan vendor:publish --tag="receipt-scanner-prompts"
 ```
 
-The `receipt` prompt is always used with the built-in schema, so editing it cannot add or remove fields. To extract other
-fields, [add your own template](#adding-promptstemplates).
-
-This package simply uses blade files as prompts, the `{{ $context }}` variable will be replaced by the text you pass
-to `ReceiptScanner::scan("text here")`.
-
-## Adding prompts/templates
-
-By default, the package uses the `receipt.blade.php` file as its prompt template, you may add additional templates by
-creating a blade file in `resources/views/vendor/receipt-scanner/minimal_invoice.blade.php` and changing
-the `$template` parameter when calling `scan()`
-
-**Example prompt:**
-
-```blade
-Extract the following fields from the text below, output as JSON
-
-date (as string in the  Y-m-d format)
-total_amount (as float, do not include currency symbol) 
-vendor_name (company name)
-
-{{ $context }}
-
-OUTPUT IN JSON
-```
-
-```php
-use HelgeSverre\ReceiptScanner\Facades\ReceiptScanner;
-
-$receipt = ReceiptScanner::scan(
-    text: "Your invoice here",
-    model:  ModelNames::GPT6_LUNA,
-    template: 'minimal_invoice',
-    asArray: true,
-);
-```
-
-Pass a `schema` to guarantee the shape of the response. Every property must be listed in `required`, and
-`additionalProperties` must be `false`:
-
-```php
-$receipt = ReceiptScanner::scan(
-    text: "Your invoice here",
-    template: 'minimal_invoice',
-    asArray: true,
-    schema: [
-        'type' => 'object',
-        'properties' => [
-            'date' => ['type' => ['string', 'null']],
-            'total_amount' => ['type' => ['number', 'null']],
-            'vendor_name' => ['type' => ['string', 'null']],
-        ],
-        'required' => ['date', 'total_amount', 'vendor_name'],
-        'additionalProperties' => false,
-    ],
-);
-```
-
-Without a schema, the prompt must contain the word "JSON", or OpenAI rejects the request.
+The fields come from the schema, not the prompt. To change them, add a `receipt` entry to `schemas` in the config. Fields
+that are not in the `Receipt` DTO are only returned with `asArray: true`.
 
 ## License
 
