@@ -1,0 +1,16 @@
+Hotel Fjordgarden AS
+Address:
+  Building: B
+  Street: Strandgaten 12
+  Floor: 3
+  Postcode: 5013
+  City: Bergen
+  Country: Norway
+Phones: +47 55 00 11 22, +47 900 11 222
+Emails: booking@fjord.example, accounts@fjord.example
+Org.nr NO 912 345 678 MVA
+Folio 20391, 11.02.2024
+Room 2 nights 3 000,00
+Breakfast 300,00
+MVA 12% 353,57
+Total NOK 3 300,00

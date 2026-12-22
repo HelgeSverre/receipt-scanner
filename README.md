@@ -150,6 +150,12 @@ For flexibility, all fields are nullable.
         "name" => "string",
         "vatId" => "string",
         "address" => "string",
+        "city" => "string",
+        "zip" => "string",
+        "country" => "string",
+        "website" => "string",
+        "email" => "string",
+        "phone" => "string",
     ],
     "lineItems" => [
         [
@@ -208,8 +214,8 @@ use a string to specify the model if you prefer.
 
 Different models have different speed/accuracy characteristics.
 
-The default model is `ModelNames::GPT6_LUNA`, the cheapest of the three below. OpenAI has shut down the GPT-3.5 and GPT-4
-models this package used earlier; their constants are deprecated.
+The default model is `ModelNames::GPT6_LUNA`, the cheapest of the three below. The model must support
+[structured outputs](https://developers.openai.com/api/docs/guides/structured-outputs).
 
 | `ModelNames` Constant      | Value           |
 |----------------------------|-----------------|
@@ -250,6 +256,11 @@ the file name (without extension) as the `$template` value (eg: `"minimal_invoic
 
 If true, returns the response from the AI model as an array instead of as a DTO, useful if you need to modifythe default
 DTO to have more/less fields or want to convert the response into your own DTO, defaults to `false`
+
+**`$schema` (array|null)**
+
+A strict JSON schema the response must follow. The `receipt` template uses a built-in schema that matches the `Receipt`
+DTO. Other templates use plain JSON mode unless you pass a schema.
 
 ### Example Usage:
 
@@ -332,13 +343,16 @@ You may publish the prompt file that is used under the hood by running this comm
 php artisan vendor:publish --tag="receipt-scanner-prompts"
 ```
 
+The `receipt` prompt is always used with the built-in schema, so editing it cannot add or remove fields. To extract other
+fields, [add your own template](#adding-promptstemplates).
+
 This package simply uses blade files as prompts, the `{{ $context }}` variable will be replaced by the text you pass
 to `ReceiptScanner::scan("text here")`.
 
 ## Adding prompts/templates
 
 By default, the package uses the `receipt.blade.php` file as its prompt template, you may add additional templates by
-simply creating a blade file in `resources/views/vendor/receipt-scanner/minimal_invoice.blade.php` and changing
+creating a blade file in `resources/views/vendor/receipt-scanner/minimal_invoice.blade.php` and changing
 the `$template` parameter when calling `scan()`
 
 **Example prompt:**
@@ -365,6 +379,29 @@ $receipt = ReceiptScanner::scan(
     asArray: true,
 );
 ```
+
+Pass a `schema` to guarantee the shape of the response. Every property must be listed in `required`, and
+`additionalProperties` must be `false`:
+
+```php
+$receipt = ReceiptScanner::scan(
+    text: "Your invoice here",
+    template: 'minimal_invoice',
+    asArray: true,
+    schema: [
+        'type' => 'object',
+        'properties' => [
+            'date' => ['type' => ['string', 'null']],
+            'total_amount' => ['type' => ['number', 'null']],
+            'vendor_name' => ['type' => ['string', 'null']],
+        ],
+        'required' => ['date', 'total_amount', 'vendor_name'],
+        'additionalProperties' => false,
+    ],
+);
+```
+
+Without a schema, the prompt must contain the word "JSON", or OpenAI rejects the request.
 
 ## License
 

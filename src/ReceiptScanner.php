@@ -4,14 +4,17 @@ namespace HelgeSverre\ReceiptScanner;
 
 use HelgeSverre\ReceiptScanner\Data\Receipt;
 use HelgeSverre\ReceiptScanner\Exceptions\InvalidJsonReturnedError;
-use Illuminate\Support\Arr;
 use Illuminate\Support\Str;
 use OpenAI\Laravel\Facades\OpenAI;
-use OpenAI\Responses\Chat\CreateResponse as ChatResponse;
-use OpenAI\Responses\Completions\CreateResponse as CompletionResponse;
+use OpenAI\Responses\Chat\CreateResponse;
 
 class ReceiptScanner
 {
+    /**
+     * @param  array|null  $schema  A strict JSON schema for the response, defaults to the receipt schema for the receipt template
+     *
+     * @throws InvalidJsonReturnedError
+     */
     public function raw(
         array $data = [],
         string $model = ModelNames::DEFAULT,
@@ -19,17 +22,22 @@ class ReceiptScanner
         ?float $temperature = null,
         string $template = 'receipt',
         ?string $reasoningEffort = null,
+        ?array $schema = null,
     ): array {
-        $response = $this->sendRequest(
-            prompt: Prompt::load($template, $data),
-            params: $this->buildParams($model, $maxTokens, $temperature, $reasoningEffort),
-            isCompletion: ModelNames::isCompletionModel($model),
-        );
+        $schema ??= $this->defaultSchema($template);
 
-        return $this->parseResponse($response);
+        return $this->parseResponse($this->sendRequest(
+            prompt: Prompt::load($template, $data),
+            params: [
+                ...$this->buildParams($model, $maxTokens, $temperature, $reasoningEffort),
+                ...($schema ? ['response_format' => $this->schemaFormat($schema)] : []),
+            ],
+        ));
     }
 
     /**
+     * @param  array|null  $schema  A strict JSON schema for the response, defaults to the receipt schema for the receipt template
+     *
      * @throws InvalidJsonReturnedError
      */
     public function scan(
@@ -40,27 +48,36 @@ class ReceiptScanner
         string $template = 'receipt',
         bool $asArray = false,
         ?string $reasoningEffort = null,
+        ?array $schema = null,
     ): Receipt|array {
-        $response = $this->sendRequest(
+        $schema ??= $this->defaultSchema($template);
+
+        $data = $this->parseResponse($this->sendRequest(
             prompt: Prompt::load($template, ['context' => $text]),
             params: [
                 ...$this->buildParams($model, $maxTokens, $temperature, $reasoningEffort),
-                'response_format' => ['type' => 'json_object'],
+                'response_format' => $schema ? $this->schemaFormat($schema) : ['type' => 'json_object'],
             ],
-            isCompletion: ModelNames::isCompletionModel($model),
-        );
-
-        $data = $this->parseResponse($response);
+        ));
 
         return $asArray ? $data : Receipt::fromJson($data);
     }
 
+    protected function defaultSchema(string $template): ?array
+    {
+        return $template === 'receipt' ? ReceiptSchema::make() : null;
+    }
+
+    protected function schemaFormat(array $schema): array
+    {
+        return [
+            'type' => 'json_schema',
+            'json_schema' => ['name' => 'receipt', 'strict' => true, 'schema' => $schema],
+        ];
+    }
+
     protected function buildParams(string $model, int $maxTokens, ?float $temperature, ?string $reasoningEffort): array
     {
-        if (ModelNames::isCompletionModel($model)) {
-            return ['model' => $model, 'max_tokens' => $maxTokens, 'temperature' => $temperature ?? 0.1];
-        }
-
         $reasoningEffort ??= ModelNames::defaultReasoningEffort($model);
         $temperature ??= ModelNames::defaultTemperature($model, $reasoningEffort);
 
@@ -72,35 +89,28 @@ class ReceiptScanner
         ], fn ($value) => $value !== null);
     }
 
-    protected function sendRequest(string $prompt, array $params, bool $isCompletion = false): ChatResponse|CompletionResponse
+    protected function sendRequest(string $prompt, array $params): CreateResponse
     {
-        return $isCompletion
-            ? OpenAI::completions()->create(array_merge(Arr::except($params, ['response_format']), ['prompt' => $prompt]))
-            : OpenAI::chat()->create(array_merge($params, ['messages' => [['role' => 'user', 'content' => $prompt]]]));
+        return OpenAI::chat()->create([
+            ...$params,
+            'messages' => [['role' => 'user', 'content' => $prompt]],
+        ]);
     }
 
     /**
      * @throws InvalidJsonReturnedError
      */
-    protected function parseResponse(ChatResponse|CompletionResponse $response): array
+    protected function parseResponse(CreateResponse $response): array
     {
-        $text = $this->extractResponseText($response);
+        // The content is empty when the model refuses to answer
+        $text = $response->choices[0]->message->content ?? '';
 
-        if ($data = json_decode($text, true)) {
-            return $data;
+        $data = json_decode($text, true) ?: json_decode(Str::between($text, '```json', '```'), true);
+
+        if (! is_array($data) || $data === []) {
+            throw new InvalidJsonReturnedError("Invalid JSON returned:\n$text");
         }
 
-        if ($maybeData = json_decode(Str::between($text, '```json', '```'), true)) {
-            return $maybeData;
-        }
-
-        throw new InvalidJsonReturnedError("Invalid JSON returned:\n$text");
-    }
-
-    protected function extractResponseText(ChatResponse|CompletionResponse $response): string
-    {
-        return $response instanceof ChatResponse
-            ? $response->choices[0]->message->content
-            : $response->choices[0]->text;
+        return $data;
     }
 }

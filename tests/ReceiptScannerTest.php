@@ -1,18 +1,20 @@
 <?php
 
 use HelgeSverre\ReceiptScanner\Data\Receipt;
+use HelgeSverre\ReceiptScanner\Exceptions\InvalidJsonReturnedError;
 use HelgeSverre\ReceiptScanner\Facades\ReceiptScanner;
 use HelgeSverre\ReceiptScanner\ModelNames;
 use HelgeSverre\ReceiptScanner\Prompt;
+use HelgeSverre\ReceiptScanner\ReceiptSchema;
 use HelgeSverre\ReceiptScanner\TextContent;
 use HelgeSverre\ReceiptScanner\TextLoader\TextractUsingS3Upload;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Facades\View;
 use Illuminate\Support\Str;
 use OpenAI\Laravel\Facades\OpenAI;
 use OpenAI\Resources\Chat;
 use OpenAI\Responses\Chat\CreateResponse as ChatResponse;
-use OpenAI\Responses\Completions\CreateResponse as CompletionResponse;
 
 it('validates parsing of receipt data into dto', function () {
     OpenAI::fake([
@@ -57,18 +59,11 @@ it('validates parsing of receipt data into dto', function () {
 
 it('validates returning parsed receipt as array', function () {
     OpenAI::fake([
-        CompletionResponse::fake([
-            'model' => ModelNames::GPT6_LUNA,
-            'choices' => [
-                [
-                    'text' => file_get_contents(__DIR__.'/samples/wolt-pizza-norwegian.json'),
-                ],
-            ],
-        ]),
+        ChatResponse::fake(['choices' => [['message' => ['content' => file_get_contents(__DIR__.'/samples/wolt-pizza-norwegian.json')]]]]),
     ]);
 
     $text = file_get_contents(__DIR__.'/samples/wolt-pizza-norwegian.txt');
-    $result = ReceiptScanner::scan($text, model: ModelNames::TURBO_INSTRUCT, asArray: true);
+    $result = ReceiptScanner::scan($text, asArray: true);
 
     expect($result)->toBeArray()
         ->and($result['totalAmount'])->toBe(568.00)
@@ -149,3 +144,66 @@ it('keeps the date empty when the receipt has none', function () {
     expect(Receipt::fromJson(['date' => null])->date)->toBeNull()
         ->and(Receipt::fromJson([])->date)->toBeNull();
 });
+
+function fakeResponse(?string $content): void
+{
+    OpenAI::fake([ChatResponse::fake(['choices' => [['message' => ['content' => $content]]]])]);
+}
+
+function assertResponseFormat(array $expected): void
+{
+    OpenAI::assertSent(Chat::class, fn (string $method, array $parameters) => $parameters['response_format'] === $expected);
+}
+
+it('uses the receipt schema for the receipt template', function () {
+    fakeResponse('{"orderRef": "1"}');
+
+    ReceiptScanner::scan('receipt');
+
+    assertResponseFormat([
+        'type' => 'json_schema',
+        'json_schema' => ['name' => 'receipt', 'strict' => true, 'schema' => ReceiptSchema::make()],
+    ]);
+});
+
+it('uses json mode for other templates', function () {
+    View::prependNamespace('receipt-scanner', __DIR__.'/prompts');
+    fakeResponse('{"vendor_name": "Walmart"}');
+
+    expect(ReceiptScanner::scan('receipt', template: 'minimal', asArray: true))->toBe(['vendor_name' => 'Walmart']);
+
+    assertResponseFormat(['type' => 'json_object']);
+});
+
+it('accepts a custom schema', function () {
+    View::prependNamespace('receipt-scanner', __DIR__.'/prompts');
+    fakeResponse('{"vendor_name": "Walmart"}');
+    $schema = [
+        'type' => 'object',
+        'properties' => ['vendor_name' => ['type' => 'string']],
+        'required' => ['vendor_name'],
+        'additionalProperties' => false,
+    ];
+
+    ReceiptScanner::scan('receipt', template: 'minimal', asArray: true, schema: $schema);
+
+    assertResponseFormat([
+        'type' => 'json_schema',
+        'json_schema' => ['name' => 'receipt', 'strict' => true, 'schema' => $schema],
+    ]);
+});
+
+it('has the same fields in the schema and the dto', function () {
+    $schema = ReceiptSchema::make()['properties'];
+    $receipt = Receipt::fromJson(['lineItems' => [['text' => 'Milk']]])->toArray();
+
+    expect(array_keys($schema))->toEqualCanonicalizing(array_keys($receipt))
+        ->and(array_keys($schema['merchant']['properties']))->toEqualCanonicalizing(array_keys($receipt['merchant']))
+        ->and(array_keys($schema['lineItems']['items']['properties']))->toEqualCanonicalizing(array_keys($receipt['lineItems'][0]));
+});
+
+it('throws when the model returns no usable answer', function (?string $content) {
+    fakeResponse($content);
+
+    ReceiptScanner::scan('receipt');
+})->with([null, '', '{"orderRef": "1", "lineIt'])->throws(InvalidJsonReturnedError::class);

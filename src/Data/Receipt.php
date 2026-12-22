@@ -30,7 +30,7 @@ class Receipt
             date: rescue(fn () => Arr::get($json, 'date') ? Carbon::parse(Arr::get($json, 'date')) : null, report: false),
             taxAmount: NumberParser::parse(Arr::get($json, 'taxAmount', 0)) ?? 0,
             totalAmount: NumberParser::parse(Arr::get($json, 'totalAmount', 0)) ?? 0,
-            currency: CurrencyAlpha3::tryFrom(Arr::get($json, 'currency', '')),
+            currency: CurrencyAlpha3::tryFrom(Arr::get($json, 'currency') ?? ''),
             merchant: new Merchant(
                 name: Arr::get($json, 'merchant.name'),
                 vatId: Arr::get($json, 'merchant.vatId'),
