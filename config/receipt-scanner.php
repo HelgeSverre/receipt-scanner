@@ -17,6 +17,29 @@ return [
 
     /*
     |--------------------------------------------------------------------------
+    | Schemas
+    |--------------------------------------------------------------------------
+    |
+    | The JSON schema the response must follow, by template name. The "receipt"
+    | template has a built-in schema, which you can replace here. Templates
+    | without a schema use plain JSON mode.
+    |
+    */
+
+    'schemas' => [
+        // 'minimal_invoice' => [
+        //     'type' => 'object',
+        //     'properties' => [
+        //         'vendor_name' => ['type' => ['string', 'null']],
+        //         'total_amount' => ['type' => ['number', 'null']],
+        //     ],
+        //     'required' => ['vendor_name', 'total_amount'],
+        //     'additionalProperties' => false,
+        // ],
+    ],
+
+    /*
+    |--------------------------------------------------------------------------
     | Textract Timeout
     |--------------------------------------------------------------------------
     |

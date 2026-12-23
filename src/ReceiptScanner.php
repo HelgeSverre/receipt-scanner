@@ -11,7 +11,7 @@ use OpenAI\Responses\Chat\CreateResponse;
 class ReceiptScanner
 {
     /**
-     * @param  array|null  $schema  A strict JSON schema for the response, defaults to the receipt schema for the receipt template
+     * @param  array|null  $schema  A strict JSON schema for the response, defaults to the one configured for the template
      *
      * @throws InvalidJsonReturnedError
      */
@@ -36,7 +36,7 @@ class ReceiptScanner
     }
 
     /**
-     * @param  array|null  $schema  A strict JSON schema for the response, defaults to the receipt schema for the receipt template
+     * @param  array|null  $schema  A strict JSON schema for the response, defaults to the one configured for the template
      *
      * @throws InvalidJsonReturnedError
      */
@@ -65,7 +65,8 @@ class ReceiptScanner
 
     protected function defaultSchema(string $template): ?array
     {
-        return $template === 'receipt' ? ReceiptSchema::make() : null;
+        return config('receipt-scanner.schemas', [])[$template]
+            ?? ($template === 'receipt' ? ReceiptSchema::make() : null);
     }
 
     protected function schemaFormat(array $schema): array
